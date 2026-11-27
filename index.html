@@ -159,8 +159,25 @@ function vDash(){
   h+=`<div class="tbl"><table><tr><th>Karyawan</th>${SLOTS.map(s=>`<th>R${s.slice(1)}</th>`).join("")}<th>Mindset</th><th>Skillset</th><th>Talent Score</th><th>Kuadran</th></tr>`;
   list.forEach(e=>{const f=final(e.id),qq=f?quad(f.t):null;
     h+=`<tr class="clk" data-a="toggle" data-id="${e.id}"><td><b>${esc(e.name)}</b><div class="mu">${esc(e.pos||"")}</div></td>`+SLOTS.map(s=>{if(!(e.reviewers||{})[s])return`<td><span class="chip">n/a</span></td>`;const r=revs[e.id+"_"+s];return`<td><span class="chip ${r&&r.submitted?"ok":r?"dr":""}">${r&&r.submitted?"✓":r?"…":"–"}</span></td>`}).join("")+`<td>${f?f2(f.M):"–"}</td><td>${f?f2(f.K):"–"}</td><td><b>${f?f2(f.t):"–"}</b>${f&&f.n<assigned(e)?`<div class="mu" style="font-size:11px">${f.n}/${assigned(e)} reviewer</div>`:""}</td><td>${qq?`<span class="badge q-${qq[0]}">${qq[1]}</span>`:"–"}</td></tr>`;
-    if(openId===e.id){h+=`<tr><td colspan="10" style="text-align:left;background:var(--chip)">`+SLOTS.map(s=>{const em=(e.reviewers||{})[s];if(!em)return"";const r=revs[e.id+"_"+s],c=r?sc(r.scores):null;return`<div style="padding:3px 0"><b>${LBL(s)}</b> (${Math.round(W[s]*100)}%) · ${esc(em)} · ${r&&r.submitted?"terkirim":r?"draft":"belum diisi"}${c?` · Mindset ${f2(c.m)} · Skillset ${f2(c.s)}`:""}</div>`}).join("")+`</td></tr>`}});
+    if(openId===e.id)h+=detail(e)});
   h+=`</table></div>${list.length?"":'<p class="mu">Belum ada data karyawan.</p>'}<p class="mu" style="font-size:12px">Nilai akhir hanya menghitung review yang sudah dikirim, bobot dinormalisasi ke 100%. Kuadran: ≥4,50 High · ≥3,75 Good · ≥3,01 Average · di bawahnya Low.</p></div>`;
+  return h;
+}
+
+function detail(e){
+  const per=SLOTS.map(s=>{const r=revs[e.id+"_"+s];return r&&r.submitted&&sc(r.scores)?r.scores:null});
+  let h=`<tr><td colspan="10" style="text-align:left;background:var(--chip);white-space:normal">`;
+  h+=SLOTS.map(s=>{const em=(e.reviewers||{})[s];if(!em)return"";const r=revs[e.id+"_"+s],c=r?sc(r.scores):null;return`<div style="padding:3px 0"><b>${LBL(s)}</b> (${Math.round(W[s]*100)}%) · ${esc(em)} · ${r&&r.submitted?"terkirim":r?"draft":"belum diisi"}${c?` · Mindset ${f2(c.m)} · Skillset ${f2(c.s)}`:""}</div>`}).join("");
+  const f=final(e.id);
+  if(!f)return h+`<p class="mu">Belum ada review yang terkirim.</p></td></tr>`;
+  h+=`<div class="tbl" style="margin-top:12px"><table><tr><th>Indikator</th><th>Bobot</th>${SLOTS.map(s=>`<th>R${s.slice(1)}</th>`).join("")}<th>Nilai akhir</th><th style="text-align:left">Deskripsi rubrik</th></tr>`;
+  ["M","S"].forEach(cat=>{
+    h+=`<tr><td colspan="9" style="background:var(--card);font-weight:600">${cat==="M"?"A. Mindset":"B. Skillset"} · skor ${f2(cat==="M"?f.M:f.K)}</td></tr>`;
+    IND.filter(i=>i[1]===cat).forEach(i=>{
+      let sw=0,t=0;SLOTS.forEach((s,x)=>{if(per[x]){sw+=W[s];t+=W[s]*per[x][i[0]]}});
+      const v=t/sw,rd=Math.min(5,Math.max(1,Math.round(v)));
+      h+=`<tr><td>${i[2]}</td><td>${Math.round(i[3]*100)}%</td>`+SLOTS.map((s,x)=>`<td>${per[x]?per[x][i[0]]:"–"}</td>`).join("")+`<td><b>${f2(v)}</b></td><td style="text-align:left;white-space:normal;min-width:260px"><b>${rd}</b> — ${esc(i[4][rd-1])}</td></tr>`})});
+  h+=`</table></div><p class="mu" style="font-size:12px;margin:8px 0 0">Nilai akhir per indikator adalah rata-rata berbobot dari reviewer yang sudah mengirim. Deskripsi mengikuti rubrik untuk skor yang dibulatkan ke angka terdekat.</p></td></tr>`;
   return h;
 }
 
