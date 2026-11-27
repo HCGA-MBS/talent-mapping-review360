@@ -152,9 +152,9 @@ function vForm(){
 
 function vDash(){
   const list=emps.filter(e=>!q||(e.name||"").toLowerCase().includes(q.toLowerCase()));
-  let slots=0,sent=0;const qc={High:0,Good:0,Average:0,Low:0};let done=0;
-  emps.forEach(e=>{slots+=assigned(e);SLOTS.forEach(s=>{const r=revs[e.id+"_"+s];if(r&&r.submitted)sent++});const f=final(e.id);if(f){done++;qc[quad(f.t)[0]]++}});
-  let h=`<div class="stats"><div><b>${emps.length}</b><span>Karyawan</span></div><div><b>${sent}/${slots}</b><span>Review terkirim</span></div><div><b>${slots?Math.round(sent/slots*100):0}%</b><span>Progres</span></div><div><b>${qc.High}</b><span>High</span></div><div><b>${qc.Good}</b><span>Good</span></div><div><b>${qc.Average}</b><span>Average</span></div><div><b>${qc.Low}</b><span>Low</span></div></div>`;
+  let slots=0,sent=0,inc=0;const qc={High:0,Good:0,Average:0,Low:0};let done=0;
+  emps.forEach(e=>{slots+=assigned(e);let miss=!assigned(e);SLOTS.forEach(s=>{const r=revs[e.id+"_"+s];if(r&&r.submitted)sent++;else if((e.reviewers||{})[s])miss=true});if(miss)inc++;const f=final(e.id);if(f){done++;qc[quad(f.t)[0]]++}});
+  let h=`<div class="stats"><div><b>${emps.length}</b><span>Karyawan</span></div><div><b>${sent}/${slots}</b><span>Review terkirim</span></div><div><b>${inc}</b><span>Belum lengkap</span></div><div><b>${qc.High}</b><span>High</span></div><div><b>${qc.Good}</b><span>Good</span></div><div><b>${qc.Average}</b><span>Average</span></div><div><b>${qc.Low}</b><span>Low</span></div></div>`;
   h+=`<div class="card"><div class="row" style="grid-template-columns:1fr auto;align-items:end"><div><label for="q">Cari karyawan</label><input type="text" id="q" value="${esc(q)}" placeholder="Nama karyawan"></div><button class="btn" data-a="csv">Unduh CSV</button></div>`;
   h+=`<div class="tbl"><table><tr><th>Karyawan</th>${SLOTS.map(s=>`<th>R${s.slice(1)}</th>`).join("")}<th>Mindset</th><th>Skillset</th><th>Talent Score</th><th>Kuadran</th></tr>`;
   list.forEach(e=>{const f=final(e.id),qq=f?quad(f.t):null;
