@@ -54,6 +54,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--chip)}
 .item:first-of-type{border-top:0}
 .item .acts{margin:0}
 .lnk{font-size:12px;color:var(--mu);word-break:break-all}
+.chipbtn{background:none;border:0;padding:0;color:var(--ac);font:inherit;cursor:pointer;text-decoration:underline dotted}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .login{max-width:420px;margin:12vh auto;text-align:center}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:#1b2430;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:9;max-width:90vw}
@@ -92,7 +93,7 @@ const IND=[
 const SLOTS=["r1","r2","r3","r4","r5"],W={r1:.3,r2:.3,r3:.2,r4:.1,r5:.1};
 const LBL=s=>"Reviewer "+s.slice(1);
 
-let user=null,isAdmin=false,view="dash",emps=[],rvs=[],rmap={},revs={},F=null,E=null,openId=null,q="",KEY=null,me=null;
+let user=null,isAdmin=false,view="dash",emps=[],rvs=[],rmap={},revs={},F=null,E=null,openId=null,openRv=null,q="",KEY=null,me=null;
 const urlK=new URLSearchParams(location.search).get("k");
 
 const $=i=>document.getElementById(i),val=i=>($(i)?$(i).value:"");
@@ -229,8 +230,19 @@ function vRevs(){
   h+=`<div class="card"><b>Impor daftar reviewer</b><p class="mu" style="margin:4px 0 8px">Tempel satu nama per baris. Nama yang sudah ada dilewati. Tiap nama otomatis mendapat link unik.</p><textarea id="rv_imp" placeholder="Andi Wijaya&#10;Siti Rahma&#10;Rudi Hartono"></textarea><div class="acts"><button class="btn" data-a="importRev">Impor</button></div></div>`;
   h+=`<div class="card"><div class="top"><b>Daftar reviewer (${rvs.length})</b><button class="btn" data-a="csvLinks">Unduh daftar link (CSV)</button></div>`;
   h+=rvs.length?rvs.map(r=>{const t=r.tasks||[],rs=t.map(x=>revs[x.empId+"_"+r.id]).filter(Boolean),sent=rs.filter(x=>x.submitted).length,em=[...new Set(rs.map(x=>x.email).filter(Boolean))];
-    return`<div class="item"><div style="min-width:0;flex:1"><b>${esc(r.name)}</b> <span class="mu">· ${sent}/${t.length} terkirim</span>${em.length?`<div class="mu" style="font-size:12px">Email dipakai: ${esc(em.join(", "))}</div>`:""}<div class="lnk">${esc(linkOf(r.id))}</div></div><div class="acts"><button class="btn" data-a="copyLink" data-id="${r.id}">Salin link</button><button class="btn" data-a="renRev" data-id="${r.id}">Ubah nama</button><button class="btn dan" data-a="delRev" data-id="${r.id}">Hapus</button></div></div>`}).join(""):`<p class="mu">Belum ada reviewer. Tambahkan satu per satu atau impor daftar nama.</p>`;
+    return`<div class="item"><div style="min-width:0;flex:1"><b>${esc(r.name)}</b> <button class="chipbtn" data-a="toggleRv" data-id="${r.id}">· ${sent}/${t.length} terkirim ${openRv===r.id?"▴":"▾"}</button>${em.length?`<div class="mu" style="font-size:12px">Email dipakai: ${esc(em.join(", "))}</div>`:""}<div class="lnk">${esc(linkOf(r.id))}</div></div><div class="acts"><button class="btn" data-a="copyLink" data-id="${r.id}">Salin link</button><button class="btn" data-a="renRev" data-id="${r.id}">Ubah nama</button><button class="btn dan" data-a="delRev" data-id="${r.id}">Hapus</button></div>${openRv===r.id?rvDetail(r):""}</div>`}).join(""):`<p class="mu">Belum ada reviewer. Tambahkan satu per satu atau impor daftar nama.</p>`;
   return h+`</div>`;
+}
+
+function rvDetail(r){
+  const t=r.tasks||[],box='<div style="flex-basis:100%;background:var(--chip);border-radius:10px;padding:10px 12px">';
+  if(!t.length)return box+'<span class="mu">Belum ada karyawan yang ditugaskan.</span></div>';
+  const rows=t.map(x=>({x,v:revs[x.empId+"_"+r.id]})),rank=o=>o.v?(o.v.submitted?2:1):0;
+  rows.sort((a,b)=>rank(a)-rank(b)||(a.x.name||"").localeCompare(b.x.name||""));
+  const sent=rows.filter(o=>rank(o)===2).length,draft=rows.filter(o=>rank(o)===1).length,blank=rows.filter(o=>rank(o)===0).length;
+  let h=box+`<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:6px"><span><b>${t.length}</b> total</span><span><b>${sent}</b> sudah diisi (terkirim)</span><span><b>${draft+blank}</b> belum selesai${draft+blank?` (${blank} belum diisi, ${draft} draft)`:""}</span></div>`;
+  h+=rows.map(o=>`<div class="item"><div><b>${esc(o.x.name)}</b><div class="mu" style="font-size:12px">${esc(o.x.pos||"")}</div></div><span class="chip ${rank(o)===2?"ok":rank(o)===1?"dr":""}">${rank(o)===2?"Terkirim":rank(o)===1?"Draft":"Belum diisi"}</span></div>`).join("");
+  return h+"</div>";
 }
 
 /* ---------- actions ---------- */
@@ -349,6 +361,7 @@ document.addEventListener("click",async ev=>{
   else if(a==="addRev")addRev();
   else if(a==="importRev")importRev();
   else if(a==="copyLink")copyText(linkOf(d.id));
+  else if(a==="toggleRv"){openRv=openRv===d.id?null:d.id;render()}
   else if(a==="renRev")renRev(d.id);
   else if(a==="delRev")delRev(d.id);
 });
