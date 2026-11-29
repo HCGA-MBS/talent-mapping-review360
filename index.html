@@ -230,9 +230,9 @@ function vEmps(){
 function vRevs(){
   let h=!isSuper?"":`<div class="card"><b>Tambah reviewer</b><div class="row" style="grid-template-columns:1fr auto;align-items:end;margin-top:10px"><div><label for="rv_name">Nama reviewer</label><input type="text" id="rv_name" placeholder="Nama lengkap"></div><button class="btn pri" data-a="addRev">Tambah</button></div></div>`;
   if(isSuper)h+=`<div class="card"><b>Impor daftar reviewer</b><p class="mu" style="margin:4px 0 8px">Tempel satu nama per baris. Nama yang sudah ada dilewati. Tiap nama otomatis mendapat link unik.</p><textarea id="rv_imp" placeholder="Andi Wijaya&#10;Siti Rahma&#10;Rudi Hartono"></textarea><div class="acts"><button class="btn" data-a="importRev">Impor</button></div></div>`;
-  h+=`<div class="card"><div class="top"><b>Daftar reviewer (${rvs.length})</b>${isSuper?`<button class="btn" data-a="csvLinks">Unduh daftar link (CSV)</button>`:""}</div>`;
+  h+=`<div class="card"><div class="top"><b>Daftar reviewer (${rvs.length})</b><button class="btn" data-a="csvLinks">Unduh daftar link (CSV)</button></div>`;
   h+=rvs.length?rvs.map(r=>{const t=r.tasks||[],rs=t.map(x=>revs[x.empId+"_"+r.id]).filter(Boolean),sent=rs.filter(x=>x.submitted).length,em=[...new Set(rs.map(x=>x.email).filter(Boolean))];
-    return`<div class="item"><div style="min-width:0;flex:1"><b>${esc(r.name)}</b> <button class="chipbtn" data-a="toggleRv" data-id="${r.id}">· ${sent}/${t.length} terkirim ${openRv===r.id?"▴":"▾"}</button>${em.length?`<div class="mu" style="font-size:12px">Email dipakai: ${esc(em.join(", "))}</div>`:""}${isSuper?`<div class="lnk">${esc(linkOf(r.id))}</div>`:""}</div>${isSuper?`<div class="acts"><button class="btn" data-a="copyLink" data-id="${r.id}">Salin link</button><button class="btn" data-a="renRev" data-id="${r.id}">Ubah nama</button><button class="btn dan" data-a="delRev" data-id="${r.id}">Hapus</button></div>`:""}${openRv===r.id?rvDetail(r):""}</div>`}).join(""):`<p class="mu">${isSuper?"Belum ada reviewer. Tambahkan satu per satu atau impor daftar nama.":"Belum ada reviewer."}</p>`;
+    return`<div class="item"><div style="min-width:0;flex:1"><b>${esc(r.name)}</b> <button class="chipbtn" data-a="toggleRv" data-id="${r.id}">· ${sent}/${t.length} terkirim ${openRv===r.id?"▴":"▾"}</button>${em.length?`<div class="mu" style="font-size:12px">Email dipakai: ${esc(em.join(", "))}</div>`:""}<div class="lnk">${esc(linkOf(r.id))}</div></div><div class="acts"><button class="btn" data-a="copyLink" data-id="${r.id}">Salin link</button>${isSuper?`<button class="btn" data-a="renRev" data-id="${r.id}">Ubah nama</button><button class="btn dan" data-a="delRev" data-id="${r.id}">Hapus</button>`:""}</div>${openRv===r.id?rvDetail(r):""}</div>`}).join(""):`<p class="mu">${isSuper?"Belum ada reviewer. Tambahkan satu per satu atau impor daftar nama.":"Belum ada reviewer."}</p>`;
   return h+`</div>`;
 }
 
@@ -376,7 +376,7 @@ function csvLinks(){
 
 document.addEventListener("click",async ev=>{
   const b=ev.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,d=b.dataset;
-  if(!isSuper&&["newEmp","editEmp","saveEmp","importEmp","delEmp","addRev","importRev","renRev","delRev","copyLink","csvLinks","addAdmin","setAdminRole","delAdmin"].includes(a))return toast("Hanya Super Admin yang bisa melakukan ini");
+  if(!isSuper&&["newEmp","editEmp","saveEmp","importEmp","delEmp","addRev","importRev","renRev","delRev","addAdmin","setAdminRole","delAdmin"].includes(a))return toast("Hanya Super Admin yang bisa melakukan ini");
   if(a==="login"){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){toast("Login gagal: "+(e.code||e.message))}}
   else if(a==="logout")signOut(auth);
   else if(a==="admin")location.href=location.pathname;
