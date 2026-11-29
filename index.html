@@ -64,6 +64,9 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--chip)}
 .chipbtn{background:none;border:0;padding:0;color:var(--ac);font:inherit;cursor:pointer;text-decoration:underline dotted}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .login{max-width:420px;margin:12vh auto;text-align:center}
+.brand{display:flex;gap:12px;align-items:center}
+.logo-mark{height:54px;width:auto;background:#fff;border-radius:12px;padding:6px}
+.logo-full{width:220px;max-width:80%;background:#fff;border-radius:14px;margin-bottom:10px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:#1b2430;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:9;max-width:90vw}
 </style>
 </head>
@@ -159,9 +162,9 @@ async function syncTasks(){
 /* ---------- views ---------- */
 function render(){
   const a=$("app");
-  if(!user){a.innerHTML=`<div class="card login"><h1>Review 360</h1><p class="sub">${urlK?"Masuk dengan akun Google untuk membuka tugas penilaian Anda.":"Masuk dengan akun Google."}</p><button class="btn pri" data-a="login">Masuk dengan Google</button><p class="mu" style="font-size:12px;margin-top:14px">Email Google Anda dicatat bersama penilaian yang dikirim.</p></div>`;return}
+  if(!user){a.innerHTML=`<div class="card login"><img src="logo-full.png" alt="Talent Mapping Review 360" class="logo-full" onerror="this.style.display='none'"><h1>Review 360</h1><p class="sub">${urlK?"Masuk dengan akun Google untuk membuka tugas penilaian Anda.":"Masuk dengan akun Google."}</p><button class="btn pri" data-a="login">Masuk dengan Google</button><p class="mu" style="font-size:12px;margin-top:14px">Email Google Anda dicatat bersama penilaian yang dikirim.</p></div>`;return}
   const asRev=!!KEY;
-  let h=`<div class="top"><div><h1>Review 360</h1><p class="sub">${asRev&&me?"Halo, "+esc(me.name)+" · ":"Masuk sebagai "}${esc(user.email)}${isAdmin&&!asRev?(isSuper?" (Super Admin)":" (Admin · hanya lihat)"):""}</p></div><div class="acts" style="margin:0">${asRev&&isAdmin?`<button class="btn" data-a="admin">Halaman admin</button>`:""}<button class="btn" data-a="logout">Keluar</button></div></div>`;
+  let h=`<div class="top"><div class="brand"><img src="logo-mark.png" alt="" class="logo-mark" onerror="this.style.display='none'"><div><h1>Review 360</h1><p class="sub">${asRev&&me?"Halo, "+esc(me.name)+" · ":"Masuk sebagai "}${esc(user.email)}${isAdmin&&!asRev?(isSuper?" (Super Admin)":" (Admin · hanya lihat)"):""}</p></div></div><div class="acts" style="margin:0">${asRev&&isAdmin?`<button class="btn" data-a="admin">Halaman admin</button>`:""}<button class="btn" data-a="logout">Keluar</button></div></div>`;
   if(asRev)h+=F?vForm():vMine();
   else if(isAdmin){
     if(!isSuper&&view==="adm")view="dash";
