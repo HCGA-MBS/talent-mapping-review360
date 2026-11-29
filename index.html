@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Review 360</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2f6fed">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Review 360">
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--tx:#1b2430;--mu:#667085;--bd:#dfe4ec;--ac:#2f6fed;--acs:#e7efff;--chip:#eef1f6;color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161c;--card:#1b222b;--tx:#e8edf4;--mu:#97a3b4;--bd:#2c3644;--ac:#6b9bff;--acs:#22304a;--chip:#252e3a;color-scheme:dark}}
@@ -422,5 +429,6 @@ onAuthStateChanged(auth,async u=>{
 });
 render();
 </script>
+<script>if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
 </body>
 </html>
