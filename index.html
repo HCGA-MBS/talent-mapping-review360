@@ -30,7 +30,7 @@ button{font:inherit;cursor:pointer;color:var(--tx)}
 .btn.dan{color:#c53030}
 .nav .btn.on{border-color:var(--ac);background:var(--acs)}
 label{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
-input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+input[type=text],input[type=date],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
 textarea{min-height:90px}
 .row{display:grid;gap:10px;grid-template-columns:1fr 1fr;margin-bottom:10px}
 .row3{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:10px}
@@ -61,6 +61,10 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--chip)}
 .item:first-of-type{border-top:0}
 .item .acts{margin:0}
 .lnk{font-size:12px;color:var(--mu);word-break:break-all}
+.nb{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;background:var(--acs);border:1px solid var(--ac);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.off{opacity:.45;pointer-events:none}
+.chip.bad{background:#c53030;color:#fff}
+.btns button:disabled{opacity:.8;cursor:default}
 .chipbtn{background:none;border:0;padding:0;color:var(--ac);font:inherit;cursor:pointer;text-decoration:underline dotted}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .login{max-width:420px;margin:12vh auto;text-align:center}
@@ -77,7 +81,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--chip)}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,serverTimestamp,writeBatch} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,serverTimestamp,writeBatch,Timestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig={
   apiKey:"AIzaSyDDsQiBDKfXU5XgpeeRFdRvKSsNyqHrVck",
@@ -103,7 +107,7 @@ const IND=[
 const SLOTS=["r1","r2","r3","r4","r5"],W={r1:.3,r2:.3,r3:.2,r4:.1,r5:.1};
 const LBL=s=>"Reviewer "+s.slice(1);
 
-let user=null,isAdmin=false,isSuper=false,adms=[],view="dash",emps=[],rvs=[],rmap={},revs={},F=null,E=null,openId=null,openRv=null,openEmp=null,q="",KEY=null,me=null;
+let user=null,isAdmin=false,isSuper=false,adms=[],reqs={},adminReqs=[],view="dash",emps=[],rvs=[],rmap={},revs={},F=null,E=null,openId=null,openRv=null,openEmp=null,q="",KEY=null,me=null;
 const urlK=new URLSearchParams(location.search).get("k");
 
 const $=i=>document.getElementById(i),val=i=>($(i)?$(i).value:"");
@@ -128,10 +132,25 @@ const findRv=n=>rvs.find(r=>norm(r.name)===norm(n));
 const assigned=e=>SLOTS.filter(s=>(e.reviewers||{})[s]).length;
 function final(e){let sw=0,M=0,K=0,n=0;SLOTS.forEach(s=>{const r=rev(e,s);const c=r&&r.submitted?sc(r.scores):null;if(c){sw+=W[s];M+=W[s]*c.m;K+=W[s]*c.s;n++}});if(!n)return null;M/=sw;K/=sw;return{M,K,t:Math.round((M+K)/2*100)/100,n}}
 
+const eodMs=d=>new Date(d+"T23:59:59+07:00").getTime();
+const fmtD=ms=>new Date(ms).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",year:"numeric"});
+const toDS=ms=>new Date(ms).toLocaleDateString("sv-SE",{timeZone:"Asia/Jakarta"});
+const dlOf=e=>e&&e.deadline&&e.deadline.toMillis?e.deadline.toMillis():null;
+const pending=()=>adminReqs.filter(x=>x.status==="pending").length;
+const nm=(r,id)=>r&&r.fullName?" · KTP: "+esc(r.fullName)+(norm(r.fullName)!==norm(rname(id))?" ⚠ beda dengan nama terdaftar":""):"";
+function tinfo(empId){
+  const t=(me.tasks||[]).find(x=>x.empId===empId)||{},k=empId+"_"+KEY,r=revs[k],ed=reqs[k+"_edit"],ex=reqs[k+"_extend"];
+  const base=t.dl||null,until=ex&&ex.status==="approved"&&ex.until&&ex.until.toMillis?ex.until.toMillis():0;
+  const eff=base===null?null:Math.max(base,until),sub=!!(r&&r.submitted),unl=!!(r&&r.unlocked),closed=eff!==null&&Date.now()>eff;
+  return{t,r,ed,ex,sub,unl,base,eff,closed,editable:unl||(!sub&&!closed)};
+}
+
 /* ---------- load ---------- */
 async function loadAdmin(){
   try{
-    const [es,rs,vs,ad]=await Promise.all([getDocs(collection(db,"employees")),getDocs(collection(db,"reviewers")),getDocs(collection(db,"reviews")),isSuper?getDocs(collection(db,"admins")):Promise.resolve(null)]);
+    const [es,rs,vs,ad,rq]=await Promise.all([getDocs(collection(db,"employees")),getDocs(collection(db,"reviewers")),getDocs(collection(db,"reviews")),isSuper?getDocs(collection(db,"admins")):Promise.resolve(null),isSuper?getDocs(collection(db,"requests")):Promise.resolve(null)]);
+    const tm=v=>v&&v.toMillis?v.toMillis():0;
+    adminReqs=rq?rq.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>tm(b.createdAt)-tm(a.createdAt)):[];
     adms=ad?ad.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.id.localeCompare(b.id)):[];
     emps=es.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
     rvs=rs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
@@ -140,20 +159,24 @@ async function loadAdmin(){
   }catch(e){toast(errMsg(e))}
 }
 async function loadMe(){
-  me=null;revs={};
+  me=null;revs={};reqs={};
   try{
     const d=await getDoc(doc(db,"reviewers",KEY));
     if(!d.exists()){try{localStorage.removeItem("tm360k")}catch(e){}return}
     me={id:d.id,...d.data()};
     try{localStorage.setItem("tm360k",KEY)}catch(e){}
-    await Promise.all((me.tasks||[]).map(async t=>{const r=await getDoc(doc(db,"reviews",t.empId+"_"+KEY));if(r.exists())revs[r.id]=r.data()}));
+    await Promise.all((me.tasks||[]).map(async t=>{
+      const k=t.empId+"_"+KEY;
+      const [r,e1,e2]=await Promise.all([getDoc(doc(db,"reviews",k)),getDoc(doc(db,"requests",k+"_edit")),getDoc(doc(db,"requests",k+"_extend"))]);
+      if(r.exists())revs[r.id]=r.data();if(e1.exists())reqs[e1.id]=e1.data();if(e2.exists())reqs[e2.id]=e2.data()}));
   }catch(e){toast(errMsg(e))}
 }
 // Sinkronkan daftar tugas di dokumen tiap reviewer dari data karyawan
+
 async function syncTasks(){
   const fns=[];
   rvs.forEach(r=>{
-    const tasks=[];emps.forEach(e=>SLOTS.forEach(s=>{if((e.reviewers||{})[s]===r.id)tasks.push({empId:e.id,slot:s,name:e.name,pos:e.pos||""})}));
+    const tasks=[];emps.forEach(e=>SLOTS.forEach(s=>{if((e.reviewers||{})[s]===r.id)tasks.push({empId:e.id,slot:s,name:e.name,pos:e.pos||"",dl:dlOf(e)})}));
     if(JSON.stringify(tasks)!==JSON.stringify(r.tasks||[])){fns.push(b=>b.update(doc(db,"reviewers",r.id),{tasks}));r.tasks=tasks}
   });
   if(fns.length)await batchRun(fns);
@@ -167,9 +190,9 @@ function render(){
   let h=`<div class="top"><div class="brand"><img src="logo-mark.png" alt="" class="logo-mark" onerror="this.style.display='none'"><div><h1>Review 360</h1><p class="sub">${asRev&&me?"Halo, "+esc(me.name)+" · ":"Masuk sebagai "}${esc(user.email)}${isAdmin&&!asRev?(isSuper?" (Super Admin)":" (Admin · hanya lihat)"):""}</p></div></div><div class="acts" style="margin:0">${asRev&&isAdmin?`<button class="btn" data-a="admin">Halaman admin</button>`:""}<button class="btn" data-a="logout">Keluar</button></div></div>`;
   if(asRev)h+=F?vForm():vMine();
   else if(isAdmin){
-    if(!isSuper&&view==="adm")view="dash";
-    if(!F)h+=`<div class="nav">`+[["dash","Dashboard"],["emps","Karyawan"],["revs","Reviewer"],...(isSuper?[["adm","Admin"]]:[])].map(v=>`<button class="btn ${view===v[0]?"on":""}" data-a="nav" data-v="${v[0]}">${v[1]}</button>`).join("")+`</div>`;
-    h+=view==="dash"?vDash():view==="emps"?vEmps():view==="revs"?vRevs():vAdmins();
+    if(!isSuper&&(view==="adm"||view==="req"))view="dash";
+    if(!F)h+=`<div class="nav">`+[["dash","Dashboard"],["emps","Karyawan"],["revs","Reviewer"],...(isSuper?[["req","Permintaan"+(pending()?" ("+pending()+")":"")],["adm","Admin"]]:[])].map(v=>`<button class="btn ${view===v[0]?"on":""}" data-a="nav" data-v="${v[0]}">${v[1]}</button>`).join("")+`</div>`;
+    h+=view==="dash"?vDash():view==="emps"?vEmps():view==="revs"?vRevs():view==="req"?vReqs():vAdmins();
   }else h+=`<div class="card"><b>Buka link penilaian dari admin</b><p class="mu">Akun ini belum membuka link penilaian. Gunakan link unik yang dikirim admin, lalu masuk dengan akun Google.</p></div>`;
   a.innerHTML=h;
 }
@@ -178,23 +201,44 @@ function vMine(){
   if(!me)return`<div class="card"><b>Link tidak dikenali</b><p class="mu">Link penilaian ini tidak valid atau sudah dihapus. Minta link yang benar ke admin.</p></div>`;
   const t=me.tasks||[];
   if(!t.length)return`<div class="card"><b>Belum ada tugas penilaian</b><p class="mu">Admin belum menugaskan karyawan kepada Anda.</p></div>`;
-  return`<div class="card"><b>Karyawan yang perlu Anda nilai</b>`+t.map(x=>{const r=revs[x.empId+"_"+KEY];const st=r&&r.submitted?'<span class="chip ok">Terkirim</span>':r?'<span class="chip dr">Draft</span>':'<span class="chip">Belum diisi</span>';
-    return`<div class="item"><div><b>${esc(x.name)}</b><div class="mu">${esc(x.pos||"")}</div></div><div>${st} <button class="btn" data-a="open" data-id="${x.empId}">${r?"Ubah":"Isi"}</button></div></div>`}).join("")+`</div>`;
+  let h="";
+  Object.entries(reqs).filter(([k,v])=>v.status!=="pending"&&!v.seen).forEach(([k,v])=>{
+    const ok=v.status==="approved",ty=v.type==="edit"?"mengubah penilaian":"memperpanjang batas waktu";
+    h+=`<div class="nb"><div><b>Permintaan ${ty} untuk ${esc(v.empName||"")} ${ok?"disetujui":"ditolak"}</b><div class="mu" style="font-size:13px">${ok?(v.type==="edit"?"Penilaian dibuka kembali. Silakan ubah, lalu kirim ulang.":"Batas waktu baru: "+(v.until&&v.until.toMillis?fmtD(v.until.toMillis())+" (23.59 WIB)":"-")+"."):"Catatan Super Admin: "+esc(v.adminNote||"-")}${ok&&v.adminNote?"<br>Catatan: "+esc(v.adminNote):""}</div></div><button class="btn" data-a="dismiss" data-id="${k}">Tutup</button></div>`});
+  h+=`<div class="card"><b>Karyawan yang perlu Anda nilai</b>`+t.map(x=>{
+    const i=tinfo(x.empId);
+    const chip=i.unl?'<span class="chip dr">Dibuka untuk diubah</span>':i.sub?'<span class="chip ok">Terkirim · terkunci</span>':i.closed?'<span class="chip bad">Batas waktu lewat</span>':i.r?'<span class="chip dr">Draft</span>':'<span class="chip">Belum diisi</span>';
+    const pend=(i.ed&&i.ed.status==="pending")||(i.ex&&i.ex.status==="pending")?' <span class="chip">Menunggu persetujuan</span>':"";
+    const lbl=i.unl?"Ubah":(i.sub||i.closed)?"Lihat":i.r?"Lanjutkan":"Isi";
+    return`<div class="item"><div><b>${esc(x.name)}</b><div class="mu">${esc(x.pos||"")}</div>${i.base?`<div class="mu" style="font-size:12px">Batas: ${fmtD(i.eff)} (23.59 WIB)${i.eff>i.base?" · diperpanjang":""}</div>`:""}</div><div>${chip}${pend} <button class="btn" data-a="open" data-id="${x.empId}">${lbl}</button></div></div>`}).join("")+`</div>`;
+  return h;
+}
+
+function reqPanel(i){
+  const kind=i.sub?"edit":"extend",q=kind==="edit"?i.ed:i.ex;
+  const warn=kind==="edit"?"Penilaian ini sudah dikirim dan terkunci. Untuk mengubahnya, berikan alasan yang lengkap dan jelas (bagian mana yang ingin diubah dan mengapa). Permintaan akan ditinjau oleh Super Admin.":"Batas waktu penilaian untuk karyawan ini sudah lewat. Untuk memperpanjang, berikan alasan yang lengkap dan jelas mengapa penilaian belum bisa diselesaikan tepat waktu. Permintaan akan ditinjau oleh Super Admin.";
+  let h=`<div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b>${kind==="edit"?"Ajukan perubahan":"Ajukan perpanjangan waktu"}</b><p class="mu" style="font-size:13px">${warn}</p>`;
+  if(q&&q.status==="pending")return h+`<span class="chip">Menunggu tinjauan Super Admin</span><p class="mu" style="font-size:13px">Alasan Anda: ${esc(q.reason)}</p></div>`;
+  if(q&&q.status==="rejected")h+=`<p style="font-size:13px"><b>Permintaan sebelumnya ditolak.</b> Catatan: ${esc(q.adminNote||"-")}</p>`;
+  return h+`<label for="rq_reason">Alasan (minimal 15 karakter)</label><textarea id="rq_reason" placeholder="Tuliskan alasan lengkap"></textarea><div class="acts"><button class="btn pri" data-a="sendReq" data-t="${kind}">Kirim permintaan ${kind==="edit"?"ubah":"extend"}</button></div></div>`;
 }
 
 function vForm(){
-  const c=sc(F.scores);
+  const i=tinfo(F.id),c=sc(F.scores),ed=i.editable,gate=ed&&(F.fullName||"").trim().length<3;
   let h=`<button class="btn" data-a="back">← Kembali</button><div class="grid" style="margin-top:12px"><div class="card"><b>${esc(F.name)}</b><div class="mu">${esc(F.pos||"")}</div>`;
+  if(i.base)h+=`<div class="mu" style="font-size:12px">Batas waktu penilaian: ${fmtD(i.eff)} (23.59 WIB)${i.eff>i.base?" · diperpanjang":""}</div>`;
+  h+=`<div class="ind"><label for="fn">Nama lengkap sesuai KTP (sama seperti di Talenta) *</label><input type="text" id="fn" value="${esc(F.fullName||"")}" ${ed?"":"disabled"} placeholder="Ketik nama lengkap Anda"><p class="mu" style="font-size:12px;margin:6px 0 0">Untuk validasi, mohon tuliskan nama lengkap Anda sesuai KTP, sama seperti yang terdaftar di Talenta, sebelum mengisi penilaian ini. Kolom ini wajib diisi setiap kali Anda menilai satu karyawan.</p></div><div id="sw" class="${gate?"off":""}">`;
   ["M","S"].forEach(cat=>{h+=`<h2>${cat==="M"?"A. Mindset (50%)":"B. Skillset (50%)"}</h2>`;
-    IND.filter(i=>i[1]===cat).forEach(i=>{const v=F.scores[i[0]];
-      h+=`<div class="ind"><div class="nm">${i[2]}<span>bobot ${Math.round(i[3]*100)}%</span></div><div class="btns">`;
-      for(let n=1;n<=5;n++)h+=`<button data-a="pick" data-k="${i[0]}" data-v="${n}" class="${v===n?"on":""}" title="${esc(i[4][n-1])}">${n}</button>`;
-      h+=`</div><div class="def">${v?v+" — "+esc(i[4][v-1]):"Pilih skor untuk melihat definisinya"}</div><details><summary>Lihat semua rubrik</summary>${i[4].map((d,x)=>`<div><b>${x+1}</b> ${esc(d)}</div>`).join("")}</details></div>`})});
-  h+=`</div><div class="side"><div class="card"><b>Nilai Anda</b>`;
-  if(!c)h+=`<p class="mu">Lengkapi 8 indikator (${IND.filter(i=>F.scores[i[0]]).length}/8) untuk melihat nilai.</p>`;
+    IND.filter(x=>x[1]===cat).forEach(x=>{const v=F.scores[x[0]];
+      h+=`<div class="ind"><div class="nm">${x[2]}<span>bobot ${Math.round(x[3]*100)}%</span></div><div class="btns">`;
+      for(let n=1;n<=5;n++)h+=`<button ${ed?`data-a="pick" data-k="${x[0]}" data-v="${n}"`:"disabled"} class="${v===n?"on":""}" title="${esc(x[4][n-1])}">${n}</button>`;
+      h+=`</div><div class="def">${v?v+" — "+esc(x[4][v-1]):"Pilih skor untuk melihat definisinya"}</div><details><summary>Lihat semua rubrik</summary>${x[4].map((d,k)=>`<div><b>${k+1}</b> ${esc(d)}</div>`).join("")}</details></div>`})});
+  h+=`</div></div><div class="side"><div class="card"><b>Nilai Anda</b>`;
+  if(!c)h+=`<p class="mu">Lengkapi 8 indikator (${IND.filter(x=>F.scores[x[0]]).length}/8) untuk melihat nilai.</p>`;
   else{const q=quad(Math.round(c.t*100)/100);h+=`<div class="big" style="margin-top:10px">${f2(c.t)}</div><span class="badge q-${q[0]}" style="margin-top:8px">${q[1]}</span><div class="kv"><div><b>${f2(c.m)}</b><span>Mindset</span></div><div><b>${f2(c.s)}</b><span>Skillset</span></div></div>`}
-  h+=`<div class="acts"><button class="btn" data-a="saveRev" data-sub="0">Simpan draft</button><button class="btn pri" data-a="saveRev" data-sub="1" ${c?"":"disabled"}>Kirim penilaian</button></div></div></div></div>`;
-  return h;
+  if(ed)h+=`<div class="acts"><button class="btn" data-a="saveRev" data-sub="0" ${gate?"disabled":""}>Simpan draft</button><button class="btn pri" data-a="saveRev" data-sub="1" ${c&&!gate?"":"disabled"}>Kirim penilaian</button></div><p class="mu" style="font-size:12px">Setelah dikirim, penilaian terkunci dan hanya bisa diubah dengan persetujuan Super Admin.</p>`;
+  else h+=reqPanel(i);
+  return h+`</div></div></div>`;
 }
 
 function vDash(){
@@ -214,7 +258,7 @@ function vDash(){
 function detail(e){
   const per=SLOTS.map(s=>{const r=rev(e,s);return r&&r.submitted&&sc(r.scores)?r.scores:null});
   let h=`<tr><td colspan="10" style="text-align:left;background:var(--chip);white-space:normal">`;
-  h+=SLOTS.map(s=>{const id=(e.reviewers||{})[s];if(!id)return"";const r=rev(e,s),c=r?sc(r.scores):null;return`<div style="padding:3px 0"><b>${LBL(s)}</b> (${Math.round(W[s]*100)}%) · ${esc(rname(id))}${r&&r.email?" · "+esc(r.email):""} · ${r&&r.submitted?"terkirim":r?"draft":"belum diisi"}${c?` · Mindset ${f2(c.m)} · Skillset ${f2(c.s)}`:""}</div>`}).join("");
+  h+=SLOTS.map(s=>{const id=(e.reviewers||{})[s];if(!id)return"";const r=rev(e,s),c=r?sc(r.scores):null;return`<div style="padding:3px 0"><b>${LBL(s)}</b> (${Math.round(W[s]*100)}%) · ${esc(rname(id))}${r&&r.email?" · "+esc(r.email):""}${nm(r,id)} · ${r&&r.submitted?(r.unlocked?"dibuka untuk diubah":"terkirim"):r?"draft":"belum diisi"}${c?` · Mindset ${f2(c.m)} · Skillset ${f2(c.s)}`:""}</div>`}).join("");
   const f=final(e);
   if(!f)return h+`<p class="mu">Belum ada review yang terkirim.</p></td></tr>`;
   h+=`<div class="tbl" style="margin-top:12px"><table><tr><th>Indikator</th><th>Bobot</th>${SLOTS.map(s=>`<th>R${s.slice(1)}</th>`).join("")}<th>Nilai akhir</th><th style="text-align:left">Deskripsi rubrik</th></tr>`;
@@ -230,10 +274,11 @@ function detail(e){
 
 function vEmps(){
   let h="";
-  if(!isSuper){}else if(E){h+=`<div class="card"><b>${E.id?"Ubah karyawan":"Tambah karyawan"}</b><div class="row" style="margin-top:10px"><div><label for="e_name">Nama karyawan</label><input type="text" id="e_name" value="${esc(E.name)}"></div><div><label for="e_pos">Jabatan / unit</label><input type="text" id="e_pos" value="${esc(E.pos)}"></div></div><div class="row3">`+SLOTS.map(s=>`<div><label for="e_${s}">${LBL(s)} (nama)</label><input type="text" id="e_${s}" list="rvlist" value="${esc(rname((E.reviewers||{})[s]))}" placeholder="Pilih nama reviewer"></div>`).join("")+`</div><datalist id="rvlist">${rvs.map(r=>`<option value="${esc(r.name)}">`).join("")}</datalist><p class="mu" style="font-size:12px;margin:0">Reviewer harus sudah terdaftar di tab Reviewer.</p><div class="acts"><button class="btn pri" data-a="saveEmp">Simpan</button><button class="btn" data-a="cancelEmp">Batal</button></div></div>`}
+  if(!isSuper){}else if(E){h+=`<div class="card"><b>${E.id?"Ubah karyawan":"Tambah karyawan"}</b><div class="row" style="margin-top:10px"><div><label for="e_name">Nama karyawan</label><input type="text" id="e_name" value="${esc(E.name)}"></div><div><label for="e_pos">Jabatan / unit</label><input type="text" id="e_pos" value="${esc(E.pos)}"></div></div><div class="row"><div><label for="e_dl">Batas waktu penilaian (opsional, sampai 23.59 WIB)</label><input type="date" id="e_dl" value="${dlOf(E)?toDS(dlOf(E)):""}"></div></div><div class="row3">`+SLOTS.map(s=>`<div><label for="e_${s}">${LBL(s)} (nama)</label><input type="text" id="e_${s}" list="rvlist" value="${esc(rname((E.reviewers||{})[s]))}" placeholder="Pilih nama reviewer"></div>`).join("")+`</div><datalist id="rvlist">${rvs.map(r=>`<option value="${esc(r.name)}">`).join("")}</datalist><p class="mu" style="font-size:12px;margin:0">Reviewer harus sudah terdaftar di tab Reviewer.</p><div class="acts"><button class="btn pri" data-a="saveEmp">Simpan</button><button class="btn" data-a="cancelEmp">Batal</button></div></div>`}
   else h+=`<div class="acts" style="margin:0 0 14px"><button class="btn pri" data-a="newEmp">Tambah karyawan</button></div>`;
+  if(isSuper)h+=`<div class="card"><b>Batas waktu penilaian</b><p class="mu" style="margin:4px 0 8px">Atur batas akhir pengisian untuk semua karyawan sekaligus (sampai pukul 23.59 WIB). Batas per karyawan bisa diatur lewat tombol Ubah. Setelah lewat, reviewer tidak bisa mengisi kecuali perpanjangan disetujui.</p><div class="row3" style="align-items:end"><div><label for="bulk_dl">Tanggal</label><input type="date" id="bulk_dl"></div><div><button class="btn pri" data-a="bulkDl">Terapkan ke semua</button></div><div><button class="btn" data-a="clearDl">Hapus semua batas</button></div></div></div>`;
   if(isSuper)h+=`<div class="card"><b>Impor dari Excel</b><p class="mu" style="margin:4px 0 8px">Tempel baris dengan kolom: Nama, Jabatan, Nama Reviewer 1, 2, 3, 4, 5 (dipisah tab atau koma). Nama reviewer yang belum terdaftar otomatis dibuat. Baris judul boleh ikut.</p><textarea id="imp" placeholder="Budi Santoso&#9;Store Manager&#9;Andi Wijaya&#9;Siti Rahma&#9;Rudi Hartono&#9;Dewi Lestari&#9;Agus Salim"></textarea><div class="acts"><button class="btn" data-a="importEmp">Impor</button></div></div>`;
-  h+=`<div class="card"><b>Daftar karyawan (${emps.length})</b>`+(emps.length?emps.map(e=>`<div class="item"><div><b>${esc(e.name)}</b> <button class="chipbtn" data-a="toggleEmp" data-id="${e.id}">· ${assigned(e)} reviewer ${openEmp===e.id?"▴":"▾"}</button><div class="mu">${esc(e.pos||"")}</div></div>`+(isSuper?`<div class="acts"><button class="btn" data-a="editEmp" data-id="${e.id}">Ubah</button><button class="btn dan" data-a="delEmp" data-id="${e.id}">Hapus</button></div>`:"")+(openEmp===e.id?empDetail(e):"")+`</div>`).join(""):`<p class="mu">${isSuper?"Belum ada karyawan. Tambahkan satu per satu atau impor dari Excel.":"Belum ada karyawan."}</p>`)+`</div>`;
+  h+=`<div class="card"><b>Daftar karyawan (${emps.length})</b>`+(emps.length?emps.map(e=>`<div class="item"><div><b>${esc(e.name)}</b> <button class="chipbtn" data-a="toggleEmp" data-id="${e.id}">· ${assigned(e)} reviewer ${openEmp===e.id?"▴":"▾"}</button><div class="mu">${esc(e.pos||"")}${dlOf(e)?" · batas "+fmtD(dlOf(e)):""}</div></div>`+(isSuper?`<div class="acts"><button class="btn" data-a="editEmp" data-id="${e.id}">Ubah</button><button class="btn dan" data-a="delEmp" data-id="${e.id}">Hapus</button></div>`:"")+(openEmp===e.id?empDetail(e):"")+`</div>`).join(""):`<p class="mu">${isSuper?"Belum ada karyawan. Tambahkan satu per satu atau impor dari Excel.":"Belum ada karyawan."}</p>`)+`</div>`;
   return h;
 }
 
@@ -250,7 +295,7 @@ function empDetail(e){
   const rows=SLOTS.filter(s=>(e.reviewers||{})[s]),box='<div style="flex-basis:100%;background:var(--chip);border-radius:10px;padding:10px 12px">';
   if(!rows.length)return box+'<span class="mu">Belum ada reviewer.</span></div>';
   return box+rows.map(s=>{const r=rev(e,s),st=r&&r.submitted?2:r?1:0;
-    return`<div class="item"><div><b>${LBL(s)}</b> · ${esc(rname(e.reviewers[s]))}${r&&r.email?`<div class="mu" style="font-size:12px">${esc(r.email)}</div>`:""}</div><span class="chip ${st===2?"ok":st===1?"dr":""}">${st===2?"Terkirim":st===1?"Draft":"Belum diisi"}</span></div>`}).join("")+"</div>";
+    return`<div class="item"><div><b>${LBL(s)}</b> · ${esc(rname(e.reviewers[s]))}${r&&r.email?`<div class="mu" style="font-size:12px">${esc(r.email)}${nm(r,e.reviewers[s])}</div>`:""}</div><span class="chip ${st===2?"ok":st===1?"dr":""}">${st===2?"Terkirim":st===1?"Draft":"Belum diisi"}</span></div>`}).join("")+"</div>";
 }
 
 function rvDetail(r){
@@ -262,6 +307,19 @@ function rvDetail(r){
   let h=box+`<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:6px"><span><b>${t.length}</b> total</span><span><b>${sent}</b> sudah diisi (terkirim)</span><span><b>${draft+blank}</b> belum selesai${draft+blank?` (${blank} belum diisi, ${draft} draft)`:""}</span></div>`;
   h+=rows.map(o=>`<div class="item"><div><b>${esc(o.x.name)}</b><div class="mu" style="font-size:12px">${esc(o.x.pos||"")}</div></div><span class="chip ${rank(o)===2?"ok":rank(o)===1?"dr":""}">${rank(o)===2?"Terkirim":rank(o)===1?"Draft":"Belum diisi"}</span></div>`).join("");
   return h+"</div>";
+}
+
+function vReqs(){
+  const pend=adminReqs.filter(x=>x.status==="pending"),done=adminReqs.filter(x=>x.status!=="pending").slice(0,30);
+  const ts=v=>v&&v.toMillis?new Date(v.toMillis()).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+  const tl=x=>x.type==="edit"?"Ubah penilaian":"Perpanjang batas waktu";
+  let h=`<div class="card"><b>Permintaan masuk (${pend.length})</b>`;
+  h+=pend.length?pend.map(x=>{const e=emps.find(y=>y.id===x.empId),cur=dlOf(e);
+    return`<div class="item" style="display:block"><div><span class="badge ${x.type==="edit"?"q-Good":"q-Average"}">${tl(x)}</span> <b>${esc(x.empName||"")}</b></div><div class="mu" style="font-size:13px">Reviewer: ${esc(x.reviewerName||"")} · ${esc(x.email||"")} · ${ts(x.createdAt)}${x.type==="extend"&&cur?" · batas saat ini "+fmtD(cur):""}</div><p style="margin:8px 0;font-size:14px">${esc(x.reason||"")}</p>`+
+      (x.type==="extend"?`<div class="row3"><div><label for="nd_${x.id}">Batas waktu baru (sampai 23.59 WIB)</label><input type="date" id="nd_${x.id}" value="${toDS(Math.max(Date.now(),cur||0)+7*864e5)}"></div></div>`:"")+
+      `<label for="nt_${x.id}">Catatan untuk reviewer (wajib jika ditolak)</label><input type="text" id="nt_${x.id}"><div class="acts"><button class="btn pri" data-a="decide" data-id="${x.id}" data-ok="1">Setujui</button><button class="btn dan" data-a="decide" data-id="${x.id}" data-ok="0">Tolak</button></div></div>`}).join(""):`<p class="mu">Tidak ada permintaan yang menunggu.</p>`;
+  h+=`</div><div class="card"><b>Riwayat keputusan</b>`+(done.length?done.map(x=>`<div class="item"><div><span class="badge ${x.status==="approved"?"q-High":"q-Low"}">${x.status==="approved"?"Disetujui":"Ditolak"}</span> <b>${esc(x.empName||"")}</b> · ${tl(x)}<div class="mu" style="font-size:12px">${esc(x.reviewerName||"")} · ${esc(x.email||"")}${x.adminNote?" · catatan: "+esc(x.adminNote):""}${x.until&&x.until.toMillis?" · batas baru "+fmtD(x.until.toMillis()):""}</div></div></div>`).join(""):`<p class="mu">Belum ada riwayat.</p>`)+`</div>`;
+  return h;
 }
 
 function vAdmins(){
@@ -285,7 +343,8 @@ async function saveEmp(){
     const gone=E.id?SLOTS.map(s=>(E.reviewers||{})[s]).filter(t=>t&&!seen.has(t)&&revs[id+"_"+t]):[];
     if(gone.length&&!confirm("Reviewer diganti. Penilaian dari reviewer lama akan dihapus. Lanjutkan?"))return;
     for(const t of gone)await deleteDoc(doc(db,"reviews",id+"_"+t));
-    await setDoc(doc(db,"employees",id),{name,pos:val("e_pos").trim(),reviewers,updatedAt:serverTimestamp()});
+    const dlv=val("e_dl");
+    await setDoc(doc(db,"employees",id),{name,pos:val("e_pos").trim(),reviewers,deadline:dlv?Timestamp.fromMillis(eodMs(dlv)):null,updatedAt:serverTimestamp()});
     E=null;await loadAdmin();await syncTasks();render();toast("Karyawan tersimpan")
   }catch(e){toast(errMsg(e))}
 }
@@ -360,13 +419,46 @@ async function delAdmin(email){
   try{await deleteDoc(doc(db,"admins",email));await loadAdmin();render();toast("Admin dihapus")}catch(e){toast(errMsg(e))}
 }
 
+function updGate(){
+  const ok=(F.fullName||"").trim().length>=3,sw=$("sw");
+  if(sw)sw.classList.toggle("off",!ok);
+  document.querySelectorAll('[data-a="saveRev"]').forEach(b=>{b.disabled=b.dataset.sub==="0"?!ok:(!ok||!sc(F.scores))});
+}
 async function saveRev(sub){
+  if((F.fullName||"").trim().length<3)return toast("Isi nama lengkap sesuai KTP dulu");
   if(sub&&!sc(F.scores))return toast("Lengkapi 8 indikator dulu");
-  const d={empId:F.id,slot:F.slot,token:KEY,email:user.email,scores:F.scores,submitted:!!sub};
+  if(sub&&!confirm("Setelah dikirim, penilaian terkunci dan hanya bisa diubah dengan persetujuan Super Admin. Kirim sekarang?"))return;
+  const d={empId:F.id,slot:F.slot,token:KEY,email:user.email,fullName:F.fullName.trim(),scores:F.scores,submitted:!!sub,unlocked:false};
   try{
     await setDoc(doc(db,"reviews",F.id+"_"+KEY),{...d,updatedAt:serverTimestamp()});
     revs[F.id+"_"+KEY]=d;toast(sub?"Penilaian terkirim":"Draft tersimpan");if(sub)F=null;render()
+  }catch(e){toast(/permission|insufficient/i.test(e.code+e.message)?"Penyimpanan ditolak. Kemungkinan batas waktu sudah lewat atau penilaian sudah terkunci. Muat ulang halaman.":errMsg(e))}
+}
+async function sendReq(kind){
+  const reason=val("rq_reason").trim();if(reason.length<15)return toast("Alasan terlalu singkat. Tulis minimal 15 karakter.");
+  try{
+    await setDoc(doc(db,"requests",F.id+"_"+KEY+"_"+kind),{type:kind,empId:F.id,empName:F.name,token:KEY,slot:F.slot,reviewerName:me.name,email:user.email,reason,status:"pending",createdAt:serverTimestamp(),seen:true});
+    await loadMe();render();toast("Permintaan terkirim ke Super Admin")
   }catch(e){toast(errMsg(e))}
+}
+async function dismiss(k){
+  try{await setDoc(doc(db,"requests",k),{seen:true},{merge:true});if(reqs[k])reqs[k].seen=true;render()}catch(e){toast(errMsg(e))}
+}
+async function decideReq(qid,ok){
+  const x=adminReqs.find(y=>y.id===qid);if(!x)return;
+  const note=val("nt_"+qid).trim();
+  if(!ok&&note.length<5)return toast("Catatan penolakan wajib diisi");
+  const upd={status:ok?"approved":"rejected",adminNote:note,decidedBy:user.email,decidedAt:serverTimestamp(),seen:false};
+  if(ok&&x.type==="extend"){const d=val("nd_"+qid);if(!d)return toast("Pilih tanggal batas waktu baru");if(eodMs(d)<Date.now())return toast("Tanggal baru harus hari ini atau setelahnya");upd.until=Timestamp.fromMillis(eodMs(d))}
+  const fns=[b=>b.update(doc(db,"requests",qid),upd)];
+  if(ok&&x.type==="edit")fns.push(b=>b.update(doc(db,"reviews",x.empId+"_"+x.token),{unlocked:true}));
+  try{await batchRun(fns);await loadAdmin();render();toast(ok?"Permintaan disetujui":"Permintaan ditolak")}catch(e){toast(errMsg(e))}
+}
+async function bulkDl(clear){
+  const d=val("bulk_dl");if(!clear&&!d)return toast("Pilih tanggal dulu");
+  if(!confirm(clear?"Hapus batas waktu semua karyawan?":"Terapkan batas "+fmtD(eodMs(d))+" ke semua "+emps.length+" karyawan?"))return;
+  const v=clear?null:Timestamp.fromMillis(eodMs(d));
+  try{await batchRun(emps.map(e=>b=>b.update(doc(db,"employees",e.id),{deadline:v})));await loadAdmin();await syncTasks();render();toast("Batas waktu diperbarui")}catch(e){toast(errMsg(e))}
 }
 
 function download(name,rows){
@@ -374,8 +466,8 @@ function download(name,rows){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download=name;a.click()
 }
 function csv(){
-  const rows=[["Nama","Jabatan",...SLOTS.map(s=>LBL(s)+" (nama)"),...SLOTS.map(s=>LBL(s)+" (email)"),...SLOTS.map(s=>LBL(s)+" (status)"),"Mindset","Skillset","Talent Score","Kuadran","Reviewer terhitung"]];
-  emps.forEach(e=>{const f=final(e);rows.push([e.name,e.pos||"",...SLOTS.map(s=>rname((e.reviewers||{})[s])),...SLOTS.map(s=>{const r=rev(e,s);return r?r.email:""}),...SLOTS.map(s=>{if(!(e.reviewers||{})[s])return"n/a";const r=rev(e,s);return r&&r.submitted?"terkirim":r?"draft":"belum"}),f?f2(f.M):"",f?f2(f.K):"",f?f2(f.t):"",f?quad(f.t)[1]:"",f?f.n:0])});
+  const rows=[["Nama","Jabatan",...SLOTS.map(s=>LBL(s)+" (nama)"),...SLOTS.map(s=>LBL(s)+" (email)"),...SLOTS.map(s=>LBL(s)+" (nama KTP diketik)"),...SLOTS.map(s=>LBL(s)+" (status)"),"Mindset","Skillset","Talent Score","Kuadran","Reviewer terhitung"]];
+  emps.forEach(e=>{const f=final(e);rows.push([e.name,e.pos||"",...SLOTS.map(s=>rname((e.reviewers||{})[s])),...SLOTS.map(s=>{const r=rev(e,s);return r?r.email:""}),...SLOTS.map(s=>{const r=rev(e,s);return r&&r.fullName?r.fullName:""}),...SLOTS.map(s=>{if(!(e.reviewers||{})[s])return"n/a";const r=rev(e,s);return r&&r.submitted?"terkirim":r?"draft":"belum"}),f?f2(f.M):"",f?f2(f.K):"",f?f2(f.t):"",f?quad(f.t)[1]:"",f?f.n:0])});
   download("review360.csv",rows)
 }
 function csvLinks(){
@@ -386,12 +478,12 @@ function csvLinks(){
 
 document.addEventListener("click",async ev=>{
   const b=ev.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,d=b.dataset;
-  if(!isSuper&&["newEmp","editEmp","saveEmp","importEmp","delEmp","addRev","importRev","renRev","delRev","addAdmin","setAdminRole","delAdmin"].includes(a))return toast("Hanya Super Admin yang bisa melakukan ini");
+  if(!isSuper&&["newEmp","editEmp","saveEmp","importEmp","delEmp","addRev","importRev","renRev","delRev","addAdmin","setAdminRole","delAdmin","decide","bulkDl","clearDl"].includes(a))return toast("Hanya Super Admin yang bisa melakukan ini");
   if(a==="login"){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){toast("Login gagal: "+(e.code||e.message))}}
   else if(a==="logout")signOut(auth);
   else if(a==="admin")location.href=location.pathname;
   else if(a==="nav"){view=d.v;E=null;render()}
-  else if(a==="open"){const t=(me.tasks||[]).find(x=>x.empId===d.id),r=revs[d.id+"_"+KEY];F={id:t.empId,slot:t.slot,name:t.name,pos:t.pos,scores:Object.assign({},r?r.scores:{})};render()}
+  else if(a==="open"){const t=(me.tasks||[]).find(x=>x.empId===d.id),r=revs[d.id+"_"+KEY];F={id:t.empId,slot:t.slot,name:t.name,pos:t.pos,fullName:r&&r.fullName?r.fullName:"",scores:Object.assign({},r?r.scores:{})};render()}
   else if(a==="back"){F=null;render()}
   else if(a==="pick"){F.scores[d.k]=+d.v;render()}
   else if(a==="saveRev")saveRev(d.sub==="1");
@@ -410,12 +502,17 @@ document.addEventListener("click",async ev=>{
   else if(a==="addAdmin")addAdmin();
   else if(a==="setAdminRole")setAdminRole(d.id,d.r);
   else if(a==="delAdmin")delAdmin(d.id);
+  else if(a==="sendReq")sendReq(d.t);
+  else if(a==="dismiss")dismiss(d.id);
+  else if(a==="decide")decideReq(d.id,d.ok==="1");
+  else if(a==="bulkDl")bulkDl(false);
+  else if(a==="clearDl")bulkDl(true);
   else if(a==="toggleEmp"){openEmp=openEmp===d.id?null:d.id;render()}
   else if(a==="toggleRv"){openRv=openRv===d.id?null:d.id;render()}
   else if(a==="renRev")renRev(d.id);
   else if(a==="delRev")delRev(d.id);
 });
-document.addEventListener("input",ev=>{if(ev.target.id==="q"){q=ev.target.value;const p=ev.target.selectionStart;render();const n=$("q");n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener("input",ev=>{if(ev.target.id==="fn"&&F){F.fullName=ev.target.value;updGate();return}if(ev.target.id==="q"){q=ev.target.value;const p=ev.target.selectionStart;render();const n=$("q");n.focus();n.setSelectionRange(p,p)}});
 
 onAuthStateChanged(auth,async u=>{
   user=u;F=null;E=null;me=null;KEY=null;
