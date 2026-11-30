@@ -61,6 +61,16 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--chip)}
 .item:first-of-type{border-top:0}
 .item .acts{margin:0}
 .lnk{font-size:12px;color:var(--mu);word-break:break-all}
+.mx{display:grid;grid-template-columns:28px 1fr;gap:8px;margin-top:12px}
+.mx-y{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-weight:700;align-self:center}
+.mx-x{text-align:center;font-weight:700}
+.mx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.mx-grid{grid-template-columns:1fr}}
+.mbox{border:2px solid var(--bd);border-radius:14px;padding:12px;background:var(--card)}
+.mbox.b-High{border-color:#12805c}.mbox.b-Good{border-color:#2f6fed}.mbox.b-Average{border-color:#a76a10}.mbox.b-Low{border-color:#c53030}
+.mt{font-size:20px;font-weight:700;text-decoration:underline}.mr{font-weight:600}
+.ml{margin-top:8px;max-height:340px;overflow:auto}
+.mi{display:flex;justify-content:space-between;gap:8px;padding:6px 4px;border-top:1px solid var(--bd);font-size:13px}
 .nb{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;background:var(--acs);border:1px solid var(--ac);border-radius:12px;padding:10px 12px;margin-bottom:12px}
 .off{opacity:.45;pointer-events:none}
 .chip.bad{background:#c53030;color:#fff}
@@ -107,7 +117,7 @@ const IND=[
 const SLOTS=["r1","r2","r3","r4","r5"],W={r1:.3,r2:.3,r3:.2,r4:.1,r5:.1};
 const LBL=s=>"Reviewer "+s.slice(1);
 
-let user=null,isAdmin=false,isSuper=false,adms=[],reqs={},adminReqs=[],view="dash",emps=[],rvs=[],rmap={},revs={},F=null,E=null,openId=null,openRv=null,openEmp=null,q="",KEY=null,me=null;
+let user=null,isAdmin=false,isSuper=false,adms=[],reqs={},adminReqs=[],mtxFull=false,impPrev=null,impOver=false,view="dash",emps=[],rvs=[],rmap={},revs={},F=null,E=null,openId=null,openRv=null,openEmp=null,q="",KEY=null,me=null;
 const urlK=new URLSearchParams(location.search).get("k");
 
 const $=i=>document.getElementById(i),val=i=>($(i)?$(i).value:"");
@@ -137,7 +147,7 @@ const fmtD=ms=>new Date(ms).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta",
 const toDS=ms=>new Date(ms).toLocaleDateString("sv-SE",{timeZone:"Asia/Jakarta"});
 const dlOf=e=>e&&e.deadline&&e.deadline.toMillis?e.deadline.toMillis():null;
 const pending=()=>adminReqs.filter(x=>x.status==="pending").length;
-const nm=(r,id)=>r&&r.fullName?" · KTP: "+esc(r.fullName)+(norm(r.fullName)!==norm(rname(id))?" ⚠ beda dengan nama terdaftar":""):"";
+const nm=(r,id)=>r&&r.source==="admin"?" · diinput Super Admin"+(r.inputBy?" ("+esc(r.inputBy)+")":""):r&&r.fullName?" · KTP: "+esc(r.fullName)+(norm(r.fullName)!==norm(rname(id))?" ⚠ beda dengan nama terdaftar":""):"";
 function tinfo(empId){
   const t=(me.tasks||[]).find(x=>x.empId===empId)||{},k=empId+"_"+KEY,r=revs[k],ed=reqs[k+"_edit"],ex=reqs[k+"_extend"];
   const base=t.dl||null,until=ex&&ex.status==="approved"&&ex.until&&ex.until.toMillis?ex.until.toMillis():0;
@@ -190,9 +200,9 @@ function render(){
   let h=`<div class="top"><div class="brand"><img src="logo-mark.png" alt="" class="logo-mark" onerror="this.style.display='none'"><div><h1>Review 360</h1><p class="sub">${asRev&&me?"Halo, "+esc(me.name)+" · ":"Masuk sebagai "}${esc(user.email)}${isAdmin&&!asRev?(isSuper?" (Super Admin)":" (Admin · hanya lihat)"):""}</p></div></div><div class="acts" style="margin:0">${asRev&&isAdmin?`<button class="btn" data-a="admin">Halaman admin</button>`:""}<button class="btn" data-a="logout">Keluar</button></div></div>`;
   if(asRev)h+=F?vForm():vMine();
   else if(isAdmin){
-    if(!isSuper&&(view==="adm"||view==="req"))view="dash";
-    if(!F)h+=`<div class="nav">`+[["dash","Dashboard"],["emps","Karyawan"],["revs","Reviewer"],...(isSuper?[["req","Permintaan"+(pending()?" ("+pending()+")":"")],["adm","Admin"]]:[])].map(v=>`<button class="btn ${view===v[0]?"on":""}" data-a="nav" data-v="${v[0]}">${v[1]}</button>`).join("")+`</div>`;
-    h+=view==="dash"?vDash():view==="emps"?vEmps():view==="revs"?vRevs():view==="req"?vReqs():vAdmins();
+    if(!isSuper&&["adm","req","nil"].includes(view))view="dash";
+    if(!F)h+=`<div class="nav">`+[["dash","Dashboard"],["mtx","Matrix"],["emps","Karyawan"],["revs","Reviewer"],...(isSuper?[["nil","Nilai"],["req","Permintaan"+(pending()?" ("+pending()+")":"")],["adm","Admin"]]:[])].map(v=>`<button class="btn ${view===v[0]?"on":""}" data-a="nav" data-v="${v[0]}">${v[1]}</button>`).join("")+`</div>`;
+    h+=F?vForm():view==="dash"?vDash():view==="mtx"?vMatrix():view==="emps"?vEmps():view==="revs"?vRevs():view==="nil"?vScores():view==="req"?vReqs():vAdmins();
   }else h+=`<div class="card"><b>Buka link penilaian dari admin</b><p class="mu">Akun ini belum membuka link penilaian. Gunakan link unik yang dikirim admin, lalu masuk dengan akun Google.</p></div>`;
   a.innerHTML=h;
 }
@@ -224,10 +234,10 @@ function reqPanel(i){
 }
 
 function vForm(){
-  const i=tinfo(F.id),c=sc(F.scores),ed=i.editable,gate=ed&&(F.fullName||"").trim().length<3;
+  const adm=!!F.admin,i=adm?{editable:true,base:null}:tinfo(F.id),c=sc(F.scores),ed=i.editable,gate=!adm&&ed&&(F.fullName||"").trim().length<3;
   let h=`<button class="btn" data-a="back">← Kembali</button><div class="grid" style="margin-top:12px"><div class="card"><b>${esc(F.name)}</b><div class="mu">${esc(F.pos||"")}</div>`;
   if(i.base)h+=`<div class="mu" style="font-size:12px">Batas waktu penilaian: ${fmtD(i.eff)} (23.59 WIB)${i.eff>i.base?" · diperpanjang":""}</div>`;
-  h+=`<div class="ind"><label for="fn">Nama lengkap sesuai KTP (sama seperti di Talenta) *</label><input type="text" id="fn" value="${esc(F.fullName||"")}" ${ed?"":"disabled"} placeholder="Ketik nama lengkap Anda"><p class="mu" style="font-size:12px;margin:6px 0 0">Untuk validasi, mohon tuliskan nama lengkap Anda sesuai KTP, sama seperti yang terdaftar di Talenta, sebelum mengisi penilaian ini. Kolom ini wajib diisi setiap kali Anda menilai satu karyawan.</p></div><div id="sw" class="${gate?"off":""}">`;
+  h+=adm?`<div class="mu" style="font-size:13px;margin:6px 0">Input oleh Super Admin untuk ${LBL(F.slot)} · ${esc(F.rname)}. Nilai disimpan sebagai terkirim atas nama reviewer ini.</div><div id="sw">`:`<div class="ind"><label for="fn">Nama lengkap sesuai KTP (sama seperti di Talenta) *</label><input type="text" id="fn" value="${esc(F.fullName||"")}" ${ed?"":"disabled"} placeholder="Ketik nama lengkap Anda"><p class="mu" style="font-size:12px;margin:6px 0 0">Untuk validasi, mohon tuliskan nama lengkap Anda sesuai KTP, sama seperti yang terdaftar di Talenta, sebelum mengisi penilaian ini. Kolom ini wajib diisi setiap kali Anda menilai satu karyawan.</p></div><div id="sw" class="${gate?"off":""}">`;
   ["M","S"].forEach(cat=>{h+=`<h2>${cat==="M"?"A. Mindset (50%)":"B. Skillset (50%)"}</h2>`;
     IND.filter(x=>x[1]===cat).forEach(x=>{const v=F.scores[x[0]];
       h+=`<div class="ind"><div class="nm">${x[2]}<span>bobot ${Math.round(x[3]*100)}%</span></div><div class="btns">`;
@@ -236,7 +246,8 @@ function vForm(){
   h+=`</div></div><div class="side"><div class="card"><b>Nilai Anda</b>`;
   if(!c)h+=`<p class="mu">Lengkapi 8 indikator (${IND.filter(x=>F.scores[x[0]]).length}/8) untuk melihat nilai.</p>`;
   else{const q=quad(Math.round(c.t*100)/100);h+=`<div class="big" style="margin-top:10px">${f2(c.t)}</div><span class="badge q-${q[0]}" style="margin-top:8px">${q[1]}</span><div class="kv"><div><b>${f2(c.m)}</b><span>Mindset</span></div><div><b>${f2(c.s)}</b><span>Skillset</span></div></div>`}
-  if(ed)h+=`<div class="acts"><button class="btn" data-a="saveRev" data-sub="0" ${gate?"disabled":""}>Simpan draft</button><button class="btn pri" data-a="saveRev" data-sub="1" ${c&&!gate?"":"disabled"}>Kirim penilaian</button></div><p class="mu" style="font-size:12px">Setelah dikirim, penilaian terkunci dan hanya bisa diubah dengan persetujuan Super Admin.</p>`;
+  if(adm)h+=`<div class="acts"><button class="btn pri" data-a="adminSave" ${c?"":"disabled"}>Simpan nilai</button>${revs[F.id+"_"+F.rid]?`<button class="btn dan" data-a="adminDel">Hapus nilai ini</button>`:""}</div><p class="mu" style="font-size:12px">Tidak terikat batas waktu dan tidak perlu nama KTP. Penilaian ini akan terkunci seperti penilaian yang dikirim reviewer.</p>`;
+  else if(ed)h+=`<div class="acts"><button class="btn" data-a="saveRev" data-sub="0" ${gate?"disabled":""}>Simpan draft</button><button class="btn pri" data-a="saveRev" data-sub="1" ${c&&!gate?"":"disabled"}>Kirim penilaian</button></div><p class="mu" style="font-size:12px">Setelah dikirim, penilaian terkunci dan hanya bisa diubah dengan persetujuan Super Admin.</p>`;
   else h+=reqPanel(i);
   return h+`</div></div></div>`;
 }
@@ -258,7 +269,7 @@ function vDash(){
 function detail(e){
   const per=SLOTS.map(s=>{const r=rev(e,s);return r&&r.submitted&&sc(r.scores)?r.scores:null});
   let h=`<tr><td colspan="10" style="text-align:left;background:var(--chip);white-space:normal">`;
-  h+=SLOTS.map(s=>{const id=(e.reviewers||{})[s];if(!id)return"";const r=rev(e,s),c=r?sc(r.scores):null;return`<div style="padding:3px 0"><b>${LBL(s)}</b> (${Math.round(W[s]*100)}%) · ${esc(rname(id))}${r&&r.email?" · "+esc(r.email):""}${nm(r,id)} · ${r&&r.submitted?(r.unlocked?"dibuka untuk diubah":"terkirim"):r?"draft":"belum diisi"}${c?` · Mindset ${f2(c.m)} · Skillset ${f2(c.s)}`:""}</div>`}).join("");
+  h+=SLOTS.map(s=>{const id=(e.reviewers||{})[s];if(!id)return"";const r=rev(e,s),c=r?sc(r.scores):null;return`<div style="padding:3px 0"><b>${LBL(s)}</b> (${Math.round(W[s]*100)}%) · ${esc(rname(id))}${r&&r.email?" · "+esc(r.email):""}${nm(r,id)} · ${r&&r.submitted?(r.unlocked?"dibuka untuk diubah":"terkirim"):r?"draft":"belum diisi"}${c?` · Mindset ${f2(c.m)} · Skillset ${f2(c.s)}`:""}${isSuper?` <button class="btn" style="padding:2px 8px;font-size:12px" data-a="adminFill" data-id="${e.id}" data-s="${s}">${r?"Ubah nilai":"Isi nilai"}</button>`:""}</div>`}).join("");
   const f=final(e);
   if(!f)return h+`<p class="mu">Belum ada review yang terkirim.</p></td></tr>`;
   h+=`<div class="tbl" style="margin-top:12px"><table><tr><th>Indikator</th><th>Bobot</th>${SLOTS.map(s=>`<th>R${s.slice(1)}</th>`).join("")}<th>Nilai akhir</th><th style="text-align:left">Deskripsi rubrik</th></tr>`;
@@ -295,7 +306,7 @@ function empDetail(e){
   const rows=SLOTS.filter(s=>(e.reviewers||{})[s]),box='<div style="flex-basis:100%;background:var(--chip);border-radius:10px;padding:10px 12px">';
   if(!rows.length)return box+'<span class="mu">Belum ada reviewer.</span></div>';
   return box+rows.map(s=>{const r=rev(e,s),st=r&&r.submitted?2:r?1:0;
-    return`<div class="item"><div><b>${LBL(s)}</b> · ${esc(rname(e.reviewers[s]))}${r&&r.email?`<div class="mu" style="font-size:12px">${esc(r.email)}${nm(r,e.reviewers[s])}</div>`:""}</div><span class="chip ${st===2?"ok":st===1?"dr":""}">${st===2?"Terkirim":st===1?"Draft":"Belum diisi"}</span></div>`}).join("")+"</div>";
+    return`<div class="item"><div><b>${LBL(s)}</b> · ${esc(rname(e.reviewers[s]))}${r&&(r.email||r.source==="admin")?`<div class="mu" style="font-size:12px">${r.email?esc(r.email):""}${nm(r,e.reviewers[s])}</div>`:""}</div><div><span class="chip ${st===2?"ok":st===1?"dr":""}">${st===2?"Terkirim":st===1?"Draft":"Belum diisi"}</span>${isSuper?` <button class="btn" data-a="adminFill" data-id="${e.id}" data-s="${s}">${r?"Ubah nilai":"Isi nilai"}</button>`:""}</div></div>`}).join("")+"</div>";
 }
 
 function rvDetail(r){
@@ -327,6 +338,106 @@ function vAdmins(){
   let h=`<div class="card"><b>Tambah admin</b><div class="row3" style="margin-top:10px;align-items:end"><div><label for="ad_email">Email Google</label><input type="text" id="ad_email" placeholder="email@gmail.com"></div><div><label for="ad_role">Peran</label><select id="ad_role"><option value="viewer">Admin (hanya lihat)</option><option value="super">Super Admin</option></select></div><div><button class="btn pri" data-a="addAdmin">Tambah</button></div></div><p class="mu" style="font-size:12px;margin:0"><b>Super Admin</b> bisa menambah, mengubah, dan menghapus semuanya. <b>Admin</b> hanya bisa melihat Dashboard. Admin harus login Google dengan email yang didaftarkan di sini.</p></div>`;
   h+=`<div class="card"><b>Daftar admin (${rows.length})</b>`+rows.map(r=>{const me2=r.email===(user.email||"").toLowerCase(),sup=r.role==="super";
     return`<div class="item"><div><b>${esc(r.email)}</b>${r.fixed?' <span class="mu">· utama</span>':""}${me2?' <span class="mu">· Anda</span>':""}<div><span class="badge ${sup?"q-Good":"q-none"}" style="margin-top:4px">${sup?"Super Admin":"Admin (hanya lihat)"}</span></div></div>`+(r.fixed||me2?"":`<div class="acts"><button class="btn" data-a="setAdminRole" data-id="${esc(r.email)}" data-r="${sup?"viewer":"super"}">${sup?"Jadikan Admin (hanya lihat)":"Jadikan Super Admin"}</button><button class="btn dan" data-a="delAdmin" data-id="${esc(r.email)}">Hapus</button></div>`)+`</div>`}).join("")+`</div>`;
+  return h;
+}
+
+/* ---------- matrix ---------- */
+const BOX=[["Good","GOOD","Score 3.75 – 4.49"],["High","HIGH","Score 4.50 – 5.00"],["Low","LOW","Score 1 – 3.00"],["Average","AVERAGE","Score 3.01 – 3.74"]];
+function vMatrix(){
+  const g={High:[],Good:[],Average:[],Low:[]},rest=[];
+  emps.forEach(e=>{const f=final(e),a=assigned(e),o={e,f,a};if(!f||(mtxFull&&f.n<a))rest.push(o);else g[quad(f.t)[0]].push(o)});
+  Object.values(g).forEach(l=>l.sort((x,y)=>y.f.t-x.f.t||(x.e.name||"").localeCompare(y.e.name||"")));
+  const item=o=>`<div class="mi"><div><b>${esc(o.e.name)}</b><div class="mu" style="font-size:11px">${esc(o.e.pos||"")}</div></div><div style="text-align:right"><b>${f2(o.f.t)}</b>${o.f.n<o.a?`<div class="mu" style="font-size:11px">${o.f.n}/${o.a} reviewer</div>`:""}</div></div>`;
+  const box=b=>`<div class="mbox b-${b[0]}"><div style="text-align:center"><div class="mt">${b[1]}</div><div class="mr">${b[2]}</div><div class="mu" style="font-size:13px">${g[b[0]].length} karyawan</div></div><div class="ml">${g[b[0]].map(item).join("")||'<p class="mu" style="text-align:center">Belum ada</p>'}</div></div>`;
+  let h=`<div class="card"><div class="top"><b>Talent Matrix</b><label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px;color:var(--tx)"><input type="checkbox" data-a="mtxFull" ${mtxFull?"checked":""} style="width:auto"> Hanya yang semua reviewer sudah mengirim</label></div>`;
+  h+=`<div class="mx"><div class="mx-y">Potential Assessment</div><div class="mx-grid">${BOX.map(box).join("")}</div><div></div><div class="mx-x">Performance Assessment</div></div>`;
+  h+=`<p class="mu" style="font-size:12px;margin:10px 0 0">Karyawan dikelompokkan otomatis berdasarkan Talent Score (rata-rata berbobot dari review yang sudah terkirim), diurutkan dari nilai tertinggi.</p></div>`;
+  h+=`<div class="card"><b>${mtxFull?"Belum lengkap atau belum ada nilai":"Belum ada nilai"} (${rest.length})</b>`+(rest.length?rest.map(o=>`<div class="item"><div><b>${esc(o.e.name)}</b><div class="mu" style="font-size:12px">${esc(o.e.pos||"")}</div></div><span class="chip">${o.f?o.f.n+"/"+o.a+" reviewer":"belum ada"}</span></div>`).join(""):`<p class="mu">Semua karyawan sudah masuk matriks.</p>`)+`</div>`;
+  return h;
+}
+
+/* ---------- nilai: input admin, ekspor, impor ---------- */
+const adminRev=(empId,slot,token,name,scores)=>({empId,slot,token,email:"",fullName:name,scores,submitted:true,unlocked:false,source:"admin",inputBy:user.email});
+async function xl(){
+  if(window.XLSX)return window.XLSX;
+  await new Promise((res,rej)=>{const t=document.createElement("script");t.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";t.onload=res;t.onerror=()=>rej(new Error("Gagal memuat library Excel. Cek koneksi internet."));document.head.appendChild(t)});
+  return window.XLSX;
+}
+function revRows(){
+  const rows=[["Nama Karyawan","Jabatan","Slot","Nama Reviewer",...IND.map(i=>i[2]),"Status","Email reviewer","Nama KTP diketik"]];
+  emps.forEach(e=>SLOTS.forEach(s=>{const id=(e.reviewers||{})[s];if(!id)return;const r=rev(e,s),sub=!!(r&&r.submitted);
+    rows.push([e.name,e.pos||"",LBL(s),rname(id),...IND.map(i=>sub&&r.scores&&r.scores[i[0]]?r.scores[i[0]]:""),r?(sub?(r.source==="admin"?"terkirim (diinput admin)":r.unlocked?"dibuka untuk diubah":"terkirim"):"draft"):"belum diisi",r&&r.email?r.email:"",r&&r.fullName&&r.source!=="admin"?r.fullName:""])}));
+  return rows;
+}
+function indAvg(e,k){let sw=0,t=0;SLOTS.forEach(s=>{const r=rev(e,s);if(r&&r.submitted&&sc(r.scores)){sw+=W[s];t+=W[s]*r.scores[k]}});return sw?t/sw:null}
+function finalRows(){
+  const rows=[["Nama Karyawan","Jabatan","Mindset","Skillset","Talent Score","Kuadran","Reviewer terhitung","Total reviewer",...IND.map(i=>i[2]+" (rata-rata berbobot)")]];
+  emps.forEach(e=>{const f=final(e);rows.push([e.name,e.pos||"",f?+f2(f.M):"",f?+f2(f.K):"",f?+f2(f.t):"",f?quad(f.t)[1]:"",f?f.n:0,assigned(e),...IND.map(i=>{const v=f?indAvg(e,i[0]):null;return v===null?"":+f2(v)})])});
+  return rows;
+}
+async function expRev(){
+  try{const X=await xl(),wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet(revRows());
+    ws["!cols"]=[28,28,12,28,...IND.map(()=>14),22,28,28].map(w=>({wch:w}));X.utils.book_append_sheet(wb,ws,"Nilai");
+    const help=[["Petunjuk pengisian"],["1. Isi 8 kolom skor (angka 1 sampai 5) pada baris reviewer yang ingin diisi. Semua 8 kolom harus terisi."],["2. Jangan ubah kolom Nama Karyawan, Jabatan, Slot, dan Nama Reviewer karena dipakai untuk mencocokkan data."],["3. Baris dengan semua skor kosong dilewati. Kolom Status, Email, dan Nama KTP hanya informasi dan diabaikan saat impor."],["4. Baris yang sudah terkirim hanya ditimpa jika opsi Timpa dicentang saat impor."],["5. Nilai yang diimpor tersimpan sebagai terkirim (terkunci) atas nama reviewer, tanpa batas waktu."]];
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(help),"Petunjuk");X.writeFile(wb,"nilai_review360.xlsx")}catch(e){toast(errMsg(e))}
+}
+async function expFinal(){
+  try{const X=await xl(),wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet(finalRows());
+    ws["!cols"]=[28,28,10,10,12,20,12,12,...IND.map(()=>18)].map(w=>({wch:w}));X.utils.book_append_sheet(wb,ws,"Hasil akhir");X.writeFile(wb,"hasil_akhir_review360.xlsx")}catch(e){toast(errMsg(e))}
+}
+function parseScores(aoa,over){
+  const res={writes:[],skipExist:0,blank:0,errors:[]},err=(n,m)=>res.errors.push({n,m});
+  const hi=aoa.findIndex(r=>norm(r[0])==="nama karyawan");
+  if(hi<0){err(0,"Baris judul tidak ditemukan. Pakai file hasil tombol Unduh nilai per reviewer.");return res}
+  const hdr=aoa[hi].map(norm),col=k=>hdr.indexOf(k),cE=col("nama karyawan"),cJ=col("jabatan"),cR=col("nama reviewer");
+  const cI=IND.map(i=>[i[0],col(norm(i[2]))]);
+  if(cR<0||cI.some(x=>x[1]<0)){err(hi+1,"Kolom wajib tidak lengkap (Nama Reviewer dan 8 kolom indikator).");return res}
+  const by={};emps.forEach(e=>{(by[norm(e.name)]=by[norm(e.name)]||[]).push(e)});const seen=new Set();
+  for(let r=hi+1;r<aoa.length;r++){
+    const row=aoa[r],n=r+1,en=String(row[cE]==null?"":row[cE]).trim();
+    if(!en&&!row.some(v=>String(v==null?"":v).trim()))continue;
+    const all=by[norm(en)]||[];let l=all;if(all.length>1&&cJ>=0)l=all.filter(x=>norm(x.pos)===norm(row[cJ]));
+    if(l.length!==1){err(n,all.length>1?'Nama karyawan "'+en+'" ganda dan jabatan tidak cocok, tidak bisa dicocokkan':'Karyawan "'+en+'" tidak ditemukan');continue}
+    const e=l[0],rn=norm(row[cR]),s=SLOTS.find(x=>(e.reviewers||{})[x]&&norm(rname(e.reviewers[x]))===rn);
+    if(!s){err(n,'Reviewer "'+String(row[cR]||"").trim()+'" tidak ditugaskan ke '+e.name);continue}
+    const sco={};let filled=0,bad=false;
+    cI.forEach(([k,c])=>{const raw=String(row[c]==null?"":row[c]).trim();if(raw==="")return;filled++;const v=Number(raw.replace(",","."));if(Number.isInteger(v)&&v>=1&&v<=5)sco[k]=v;else bad=true});
+    if(!filled){res.blank++;continue}
+    if(bad||Object.keys(sco).length<IND.length){err(n,e.name+" / "+LBL(s)+": skor harus lengkap (8 kolom) dan berupa angka 1 sampai 5");continue}
+    const key=e.id+"_"+e.reviewers[s];if(seen.has(key)){err(n,e.name+" / "+LBL(s)+": baris ganda di file");continue}seen.add(key);
+    const ex=revs[key];if(ex&&ex.submitted&&!over){res.skipExist++;continue}
+    res.writes.push({key,data:adminRev(e.id,s,e.reviewers[s],rname(e.reviewers[s]),sco)});
+  }
+  return res;
+}
+async function impCheck(){
+  const f=$("imp_file")&&$("imp_file").files[0];if(!f)return toast("Pilih file dulu");
+  try{const X=await xl(),wb=X.read(await f.arrayBuffer(),{type:"array"}),ws=wb.Sheets[wb.SheetNames.includes("Nilai")?"Nilai":wb.SheetNames[0]];
+    impPrev=parseScores(X.utils.sheet_to_json(ws,{header:1,raw:false,defval:""}),impOver);render()}catch(e){toast(errMsg(e))}
+}
+async function impRun(){
+  const P=impPrev;if(!P||!P.writes.length)return;
+  if(!confirm("Tulis "+P.writes.length+" penilaian sebagai terkirim atas nama reviewer masing-masing?"))return;
+  try{await batchRun(P.writes.map(w=>b=>b.set(doc(db,"reviews",w.key),{...w.data,updatedAt:serverTimestamp()})));impPrev=null;await loadAdmin();render();toast(P.writes.length+" penilaian diimpor")}catch(e){toast(errMsg(e))}
+}
+async function saveAdminRev(){
+  if(!sc(F.scores))return toast("Lengkapi 8 indikator dulu");
+  const key=F.id+"_"+F.rid,ex=revs[key];
+  if(ex&&ex.submitted&&!confirm("Reviewer ini sudah punya penilaian terkirim. Timpa dengan nilai yang Anda isi?"))return;
+  const d=adminRev(F.id,F.slot,F.rid,F.rname,F.scores);
+  try{await setDoc(doc(db,"reviews",key),{...d,updatedAt:serverTimestamp()});revs[key]=d;F=null;render();toast("Nilai tersimpan")}catch(e){toast(errMsg(e))}
+}
+async function delAdminRev(){
+  const key=F.id+"_"+F.rid;if(!confirm("Hapus nilai "+F.rname+" untuk "+F.name+"? Reviewer bisa mengisi ulang dari awal."))return;
+  try{await deleteDoc(doc(db,"reviews",key));delete revs[key];F=null;render();toast("Nilai dihapus")}catch(e){toast(errMsg(e))}
+}
+function vScores(){
+  let h=`<div class="card"><b>Ekspor</b><p class="mu" style="margin:4px 0 8px">Unduh data dalam format Excel. File <b>nilai per reviewer</b> berisi satu baris per karyawan dan reviewer (8 kolom skor), dan bisa langsung dipakai sebagai template impor. File <b>hasil akhir</b> berisi Mindset, Skillset, Talent Score, kuadran, dan rata-rata tiap indikator per karyawan.</p><div class="acts"><button class="btn pri" data-a="expRev">Unduh nilai per reviewer (.xlsx)</button><button class="btn" data-a="expFinal">Unduh hasil akhir per karyawan (.xlsx)</button></div></div>`;
+  h+=`<div class="card"><b>Impor nilai</b><p class="mu" style="margin:4px 0 8px">Isi kolom skor (1 sampai 5) di file hasil <b>Unduh nilai per reviewer</b>, lalu unggah di sini. Nilai tersimpan sebagai terkirim atas nama reviewer, tanpa batas waktu. Sebelum ditulis, file diperiksa dulu.</p><input type="file" id="imp_file" accept=".xlsx,.xls,.csv"><label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px;color:var(--tx)"><input type="checkbox" id="imp_over" ${impOver?"checked":""} style="width:auto"> Timpa penilaian yang sudah terkirim</label><div class="acts"><button class="btn" data-a="impCheck">Periksa file</button></div></div>`;
+  if(impPrev){const P=impPrev;
+    h+=`<div class="card"><b>Hasil pemeriksaan</b><div class="kv"><div><b>${P.writes.length}</b><span>Akan ditulis</span></div><div><b>${P.skipExist}</b><span>Dilewati (sudah terkirim)</span></div><div><b>${P.blank}</b><span>Dilewati (kosong)</span></div><div><b>${P.errors.length}</b><span>Error</span></div></div>`+
+      (P.errors.length?`<div style="max-height:220px;overflow:auto">`+P.errors.slice(0,50).map(x=>`<div class="mu" style="font-size:12px;padding:2px 0">${x.n?"Baris "+x.n+": ":""}${esc(x.m)}</div>`).join("")+(P.errors.length>50?`<div class="mu" style="font-size:12px">... dan ${P.errors.length-50} error lain</div>`:"")+`</div>`:"")+
+      `<div class="acts"><button class="btn pri" data-a="impRun" ${P.writes.length?"":"disabled"}>Impor ${P.writes.length} penilaian</button></div><p class="mu" style="font-size:12px">Baris yang error tidak ikut diimpor. Perbaiki di file lalu periksa ulang, atau impor yang valid saja.</p></div>`}
   return h;
 }
 
@@ -478,7 +589,7 @@ function csvLinks(){
 
 document.addEventListener("click",async ev=>{
   const b=ev.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,d=b.dataset;
-  if(!isSuper&&["newEmp","editEmp","saveEmp","importEmp","delEmp","addRev","importRev","renRev","delRev","addAdmin","setAdminRole","delAdmin","decide","bulkDl","clearDl"].includes(a))return toast("Hanya Super Admin yang bisa melakukan ini");
+  if(!isSuper&&["newEmp","editEmp","saveEmp","importEmp","delEmp","addRev","importRev","renRev","delRev","addAdmin","setAdminRole","delAdmin","decide","bulkDl","clearDl","adminFill","adminSave","adminDel","expRev","expFinal","impCheck","impRun"].includes(a))return toast("Hanya Super Admin yang bisa melakukan ini");
   if(a==="login"){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){toast("Login gagal: "+(e.code||e.message))}}
   else if(a==="logout")signOut(auth);
   else if(a==="admin")location.href=location.pathname;
@@ -502,6 +613,14 @@ document.addEventListener("click",async ev=>{
   else if(a==="addAdmin")addAdmin();
   else if(a==="setAdminRole")setAdminRole(d.id,d.r);
   else if(a==="delAdmin")delAdmin(d.id);
+  else if(a==="adminFill"){const e=emps.find(x=>x.id===d.id),tok=e&&(e.reviewers||{})[d.s];if(!tok)return;const r=revs[d.id+"_"+tok];F={admin:true,id:e.id,slot:d.s,rid:tok,rname:rname(tok),name:e.name,pos:e.pos||"",scores:Object.assign({},r?r.scores:{})};render();window.scrollTo(0,0)}
+  else if(a==="adminSave")saveAdminRev();
+  else if(a==="adminDel")delAdminRev();
+  else if(a==="mtxFull"){mtxFull=!mtxFull;render()}
+  else if(a==="expRev")expRev();
+  else if(a==="expFinal")expFinal();
+  else if(a==="impCheck")impCheck();
+  else if(a==="impRun")impRun();
   else if(a==="sendReq")sendReq(d.t);
   else if(a==="dismiss")dismiss(d.id);
   else if(a==="decide")decideReq(d.id,d.ok==="1");
@@ -512,6 +631,7 @@ document.addEventListener("click",async ev=>{
   else if(a==="renRev")renRev(d.id);
   else if(a==="delRev")delRev(d.id);
 });
+document.addEventListener("change",ev=>{if(ev.target.id==="imp_over"){impOver=ev.target.checked;if(impPrev){impPrev=null;render()}}});
 document.addEventListener("input",ev=>{if(ev.target.id==="fn"&&F){F.fullName=ev.target.value;updGate();return}if(ev.target.id==="q"){q=ev.target.value;const p=ev.target.selectionStart;render();const n=$("q");n.focus();n.setSelectionRange(p,p)}});
 
 onAuthStateChanged(auth,async u=>{
